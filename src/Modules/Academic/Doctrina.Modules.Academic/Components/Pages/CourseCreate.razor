@@ -1,0 +1,83 @@
+@page "/academic/courses/new"
+@rendermode InteractiveServer
+@attribute [RequirePermission(AcademicPermissions.Write)]
+@using Doctrina.Core.Results
+@using Doctrina.Modules.Academic.Application
+@using Doctrina.Modules.Academic.Components
+@using Doctrina.Modules.Academic.Infrastructure
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceScopeFactory Scopes
+@inject NavigationManager Navigation
+
+@* Create one course (spec academic-admin, change add-course-create-form). Saves through the same CreateAsync as REST. *@
+<DcPageHeader Title="New course">
+  <Description><DcLink Href="/academic/courses">Courses</DcLink></Description>
+</DcPageHeader>
+
+<DcForm Model="_form" Error="_error" OnValidSubmit="SaveAsync" data-testid="course-form">
+  <DcTextField Label="Course ID" Required Hint="Unique within the source." @bind-Value="_form.CourseId" />
+  <DcTextField Label="Name" Required @bind-Value="_form.Name" />
+  <DcTextField Label="Abbreviation" @bind-Value="_form.Abbreviation" />
+  <DcTextField Label="Description" @bind-Value="_form.Description" />
+  <DcTextField Label="Study load" Hint="Number of credits, e.g. 5." @bind-Value="_form.StudyLoad" />
+  <DcTextField Label="Organization ID" Hint="The ID of an existing organization." @bind-Value="_form.OrganizationId" />
+  <div class="dc-form__actions">
+    <DcButton Type="submit" Variant="DcButtonVariant.Primary" Busy="_busy">Save</DcButton>
+  </div>
+</DcForm>
+
+@code {
+    /// <summary>Source of records made in the admin screens.</summary>
+    internal const string Source = "Doctrina";
+
+    private readonly CourseForm _form = new();
+    private Error? _error;
+    private bool _busy;
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var type = AcademicTypes.Find("courses")!;
+            var fields = new Dictionary<string, string?>
+            {
+                [type.KeyField] = _form.CourseId,
+                ["name"] = _form.Name,
+                ["abbreviation"] = _form.Abbreviation,
+                ["description"] = _form.Description,
+                ["studyLoad"] = _form.StudyLoad,
+                ["organizationId"] = _form.OrganizationId,
+            };
+
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AcademicDbContext>();
+            var result = await type.CreateAsync(db, Source, fields, CancellationToken.None);
+            if (result.IsFailure)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            var key = _form.CourseId!.Trim();
+            var id = await db.Courses.Where(c => c.Source == Source && c.ExternalId == key).Select(c => c.Id).SingleAsync();
+            Navigation.NavigateTo(Labels.Href("courses", id));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class CourseForm
+    {
+        public string? CourseId { get; set; }
+        public string? Name { get; set; }
+        public string? Abbreviation { get; set; }
+        public string? Description { get; set; }
+        public string? StudyLoad { get; set; }
+        public string? OrganizationId { get; set; }
+    }
+}

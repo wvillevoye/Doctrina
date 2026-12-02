@@ -156,13 +156,7 @@ internal static class AcademicEndpoints
             return fields.ToHttpResult();
         }
 
-        var key = fields.Value!.GetValueOrDefault(type.KeyField)?.Trim();
-        if (!string.IsNullOrEmpty(key) && await type.Query(db).AnyAsync(e => e.Source == source && e.ExternalId == key, ct))
-        {
-            return Result.Failure(Error.Conflict(type.DuplicateExternalIdCode, $"A {type.EntityName} '{key}' from source '{source}' already exists.")).ToHttpResult();
-        }
-
-        return await SaveAsync(type, db, fields.Value!, source, ct);
+        return await SaveAsync(type, db, fields.Value!, source, ct, create: true);
     }
 
     private static async Task<IResult> UpsertAsync(AcademicType type, AcademicDbContext db, string externalId, JsonObject body, string source, CancellationToken ct)
@@ -276,9 +270,9 @@ internal static class AcademicEndpoints
         return Results.Ok(results);
     }
 
-    private static async Task<IResult> SaveAsync(AcademicType type, AcademicDbContext db, Dictionary<string, string?> fields, string source, CancellationToken ct)
+    private static async Task<IResult> SaveAsync(AcademicType type, AcademicDbContext db, Dictionary<string, string?> fields, string source, CancellationToken ct, bool create = false)
     {
-        var outcome = await type.UpsertAsync(db, source, fields, ct);
+        var outcome = create ? await type.CreateAsync(db, source, fields, ct) : await type.UpsertAsync(db, source, fields, ct);
         if (outcome.IsFailure)
         {
             return outcome.ToHttpResult();

@@ -54,11 +54,20 @@ internal static class ApiInput
 internal static class ApiSource
 {
     public const string Default = "SIS";
+    public const string ApiKeySource = "ApiKey";
+    public const string ApiKeyClient = "doctrina-api-key";
 
     public static string For(ClaimsPrincipal caller, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(configuration);
+        if (caller.HasClaim(c => c.Type == DoctrinaClaimTypes.ApiKey))
+        {
+            // A personal API key never writes as SIS (change add-developer-api-keys, design D5).
+            var keySource = configuration[$"Api:Sources:{ApiKeyClient}"];
+            return string.IsNullOrWhiteSpace(keySource) ? ApiKeySource : keySource.Trim();
+        }
+
         var client = caller.FindFirst(DoctrinaClaimTypes.AuthorizedParty)?.Value;
         var configured = string.IsNullOrEmpty(client) ? null : configuration[$"Api:Sources:{client}"];
         return string.IsNullOrWhiteSpace(configured) ? Default : configured.Trim();

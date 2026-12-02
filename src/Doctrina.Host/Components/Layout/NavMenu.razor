@@ -7,6 +7,8 @@
 <DcNavMenu Items="@_items" />
 
 @code {
+    private const int ProfileOrder = 1000;
+
     private IReadOnlyList<DcNavItem> _items = [];
 
     [CascadingParameter]
@@ -16,13 +18,17 @@
     {
         var user = AuthenticationState is null ? new ClaimsPrincipal() : (await AuthenticationState).User;
         var items = new List<DcNavItem> { new("Home", "/", MatchAll: true, Icon: "house") };
-        items.AddRange(Modules.Navigation
+        var visible = Modules.Navigation
             .Where(item => item.RequiredPermission is null || user.HasClaim(DoctrinaClaimTypes.Permission, item.RequiredPermission))
-            .Select(item => new DcNavItem(item.Title, item.Href, Icon: item.Icon)));
+            .ToList();
+        items.AddRange(visible.Where(item => item.Order < ProfileOrder).Select(item => new DcNavItem(item.Title, item.Href, Icon: item.Icon)));
         if (user.Identity?.IsAuthenticated == true)
         {
             items.Add(new DcNavItem("My profile", "/profile", Icon: "user"));
         }
+
+        // Items with Order >= ProfileOrder belong under "My profile", e.g. "API keys".
+        items.AddRange(visible.Where(item => item.Order >= ProfileOrder).Select(item => new DcNavItem(item.Title, item.Href, Icon: item.Icon)));
 
         _items = items;
     }

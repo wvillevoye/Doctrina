@@ -79,7 +79,14 @@ public sealed class PermissionClaimsTransformation(PermissionRegistry registry) 
             }
         }
 
-        var permissions = registry.PermissionsFor(transformed.FindAll(DoctrinaClaimTypes.Roles).Select(c => c.Value));
+        IEnumerable<string> permissions = registry.PermissionsFor(transformed.FindAll(DoctrinaClaimTypes.Roles).Select(c => c.Value));
+        if (transformed.HasClaim(c => c.Type == DoctrinaClaimTypes.ApiKey))
+        {
+            // A personal API key never has more than its owner had, limited to what the owner chose (add-developer-api-keys, D4).
+            var allowed = transformed.FindAll(DoctrinaClaimTypes.ApiKeyPermission).Select(c => c.Value).ToHashSet(StringComparer.Ordinal);
+            permissions = permissions.Where(allowed.Contains);
+        }
+
         transformed.AddIdentity(new ClaimsIdentity(
             permissions.Select(p => new Claim(DoctrinaClaimTypes.Permission, p)),
             IdentityType));

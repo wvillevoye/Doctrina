@@ -125,13 +125,51 @@ public sealed class DeBeheerschermenZijnAlleenLezen(DoctrinaHostFactory factory)
     {
         await using var academic = await AcademicHost.CreateAsync(factory, Ct);
         await academic.SeedAsync("persons", Seeds.Person("I6000001", "Sanne", "Student"));
+        await academic.SeedAsync("courses", Record(("courseId", "C100"), ("name", "Statistics")));
         var id = await academic.QueryAsync(db => db.Persons.Select(p => p.Id).SingleAsync(Ct));
+        var courseId = await academic.QueryAsync(db => db.Courses.Select(c => c.Id).SingleAsync(Ct));
 
         var (status, html) = await academic.GetAsync(factory, StubUser.Beheerder, $"/academic/persons/{id}", Ct);
+        var (_, course) = await academic.GetAsync(factory, StubUser.Beheerder, $"/academic/courses/{courseId}", Ct);
 
         Assert.Equal(HttpStatusCode.OK, status);
         var main = Html.Parse(html).QuerySelector("main")!;
         Assert.Contains("Sanne Student", main.QuerySelector("h1")!.TextContent, StringComparison.Ordinal);
         Assert.Empty(main.QuerySelectorAll("form, button, input, select, textarea"));
+        Assert.Empty(Html.Parse(course).QuerySelector("main")!.QuerySelectorAll("form, button, input, select, textarea"));
+    }
+}
+
+// Spec academic-admin, requirement "Beheerders kunnen een cursus aanmaken" (the pages; the service has its own tests).
+public sealed class BeheerdersKunnenEenCursusAanmakenPaginas(DoctrinaHostFactory factory) : IClassFixture<DoctrinaHostFactory>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static readonly StubUser ReadOnly = new("sub-lezer", "Lezer", ["test.read"]);
+
+    [Fact]
+    public async Task KnopEnFormulierMetSchrijfpermissie()
+    {
+        await using var academic = await AcademicHost.CreateAsync(factory, Ct);
+
+        var (_, list) = await academic.GetAsync(factory, StubUser.Beheerder, "/academic/courses", Ct);
+        var (status, form) = await academic.GetAsync(factory, StubUser.Beheerder, "/academic/courses/new", Ct);
+
+        Assert.Equal("/academic/courses/new", Html.Parse(list).QuerySelector("[data-testid=new-course]")!.GetAttribute("href"));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.NotNull(Html.Parse(form).QuerySelector("[data-testid=course-form]"));
+    }
+
+    [Fact]
+    public async Task GeenSchrijfpermissie()
+    {
+        await using var academic = await AcademicHost.CreateAsync(factory, Ct);
+
+        var (_, list) = await academic.GetAsync(factory, ReadOnly, "/academic/courses", Ct);
+        var (status, form) = await academic.GetAsync(factory, ReadOnly, "/academic/courses/new", Ct);
+
+        Assert.Null(Html.Parse(list).QuerySelector("[data-testid=new-course]"));
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.Contains(">Access denied</h1>", form, StringComparison.Ordinal);
     }
 }

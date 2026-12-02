@@ -12,6 +12,13 @@
     <Description><DcLink Href="/academic">Academic</DcLink> · @_page.Total record(s)</Description>
   </DcPageHeader>
 
+  @if (TypeName == "courses")
+  {
+    <AuthorizeView Policy="@PermissionPolicy.For(AcademicPermissions.Write)">
+      <div class="dc-form__actions"><DcButton Href="/academic/courses/new" data-testid="new-course">New course</DcButton></div>
+    </AuthorizeView>
+  }
+
   <SearchForm Action="@($"/academic/{TypeName}")" Query="@Q" />
 
   <DcTable TItem="ListRow" Caption="@Labels.Type(TypeName)" HideCaption Columns="_columns" Items="_page.Rows"

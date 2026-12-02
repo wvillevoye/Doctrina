@@ -1,5 +1,6 @@
 using Doctrina.Infrastructure.Modules;
 using Doctrina.Modules.Academic;
+using Doctrina.Modules.ApiKeys;
 using Doctrina.Modules.Content;
 using Doctrina.Modules.Groups;
 using Doctrina.Modules.Interop.OOAPI;
@@ -20,6 +21,7 @@ internal static class KnownModules
         services.AddDoctrinaModule<ContentModule>();
         services.AddDoctrinaModule<LtiModule>();
         services.AddDoctrinaModule<OoapiModule>();
+        services.AddDoctrinaModule<ApiKeysModule>();
         return services;
     }
 }

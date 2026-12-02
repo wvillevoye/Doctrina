@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <!-- Unit tests and LocalDB tests of the ApiKeys module (change add-developer-api-keys). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Doctrina.Modules.ApiKeys.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Modules\ApiKeys\Doctrina.Modules.ApiKeys\Doctrina.Modules.ApiKeys.csproj" />
+    <ProjectReference Include="..\..\Doctrina.TestKit\Doctrina.TestKit.csproj" />
+  </ItemGroup>
+</Project>

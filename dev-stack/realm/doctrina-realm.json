@@ -10670,6 +10670,9 @@
                         "enabled":  true,
                         "publicClient":  false,
                         "secret":  "doctrina-sis-sync-secret",
+                        "webOrigins":  [
+                                           "https://localhost:5001"
+                                       ],
                         "standardFlowEnabled":  false,
                         "directAccessGrantsEnabled":  false,
                         "serviceAccountsEnabled":  true,

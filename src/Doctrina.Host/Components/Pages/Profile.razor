@@ -74,6 +74,11 @@
       </dd>
     </dl>
   </DcCard>
+
+  @* Only a URL: the page belongs to the ApiKeys module, and nobody has the permission when that module is off. *@
+  <AuthorizeView Policy="@Doctrina.Infrastructure.Authorization.PermissionPolicy.For("ApiKeys.Manage")">
+    <p><DcLink Href="/profile/api-keys" data-testid="api-keys-link">API keys</DcLink></p>
+  </AuthorizeView>
 }
 
 @code {

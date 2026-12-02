@@ -1,4 +1,4 @@
-﻿using Doctrina.Host;
+using Doctrina.Host;
 using Doctrina.Host.Api;
 using Doctrina.Host.Authentication;
 using Doctrina.Host.Components;
@@ -75,7 +75,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies([.. modules.ComponentAssemblies]);
 
-await app.RunAsync();
+    await app.RunAsync();
 
 /// <summary>Entry point; public for <c>WebApplicationFactory</c> in integration tests.</summary>
 public partial class Program;

@@ -131,6 +131,73 @@ public sealed class DeApiIsGedocumenteerdMetOpenApi(DoctrinaHostFactory factory)
         Assert.Contains("scalar", await scalar.Content.ReadAsStringAsync(Ct), StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string TokenUrl = "http://localhost:8080/realms/doctrina/protocol/openid-connect/token";
+
+    // Spec api-conventions, requirement "Scalar kan zelf een token ophalen".
+    [Fact]
+    public async Task OAuth2SchemaInHetOpenApiDocument()
+    {
+        using var host = factory.WithModules([new SampleModule()], SampleModule.ModuleName)
+            .InEnvironment(Environments.Development, (ApiDocumentation.TokenUrlKey, TokenUrl));
+        using var client = host.CreateBrowser();
+
+        var document = await client.GetFromJsonAsync<JsonElement>(new Uri("/openapi/v1.json", UriKind.Relative), Ct);
+
+        var schemes = document.GetProperty("components").GetProperty("securitySchemes");
+        Assert.True(schemes.TryGetProperty(ApiDocumentation.SchemeName, out _));
+        var flow = schemes.GetProperty(ApiDocumentation.OAuthSchemeName).GetProperty("flows").GetProperty("clientCredentials");
+        Assert.Equal(TokenUrl, flow.GetProperty("tokenUrl").GetString());
+        var security = document.GetProperty("paths").GetProperty("/api/v1/samples").GetProperty("get").GetProperty("security");
+        Assert.Contains(security.EnumerateArray(), r => r.TryGetProperty(ApiDocumentation.SchemeName, out _));
+        Assert.Contains(security.EnumerateArray(), r => r.TryGetProperty(ApiDocumentation.OAuthSchemeName, out _));
+    }
+
+    [Fact]
+    public async Task GeenOAuth2SchemaZonderTokenUrl()
+    {
+        using var host = factory.WithModules([new SampleModule()], SampleModule.ModuleName)
+            .InEnvironment(Environments.Development, (ApiDocumentation.TokenUrlKey, ""));
+        using var client = host.CreateBrowser();
+
+        var document = await client.GetFromJsonAsync<JsonElement>(new Uri("/openapi/v1.json", UriKind.Relative), Ct);
+
+        var schemes = document.GetProperty("components").GetProperty("securitySchemes");
+        Assert.True(schemes.TryGetProperty(ApiDocumentation.SchemeName, out _));
+        Assert.False(schemes.TryGetProperty(ApiDocumentation.OAuthSchemeName, out _));
+    }
+
+    [Fact]
+    public async Task ClientSecretAlleenInDevelopment()
+    {
+        const string secret = "s3cret-value-for-test";
+        using var production = factory.WithModules([new SampleModule()], SampleModule.ModuleName).InEnvironment(
+            Environments.Production,
+            (ApiDocumentation.EnabledKey, "true"), (ApiDocumentation.TokenUrlKey, TokenUrl), (ApiDocumentation.ClientSecretKey, secret));
+        using var development = factory.WithModules([new SampleModule()], SampleModule.ModuleName).InEnvironment(
+            Environments.Development, (ApiDocumentation.TokenUrlKey, TokenUrl), (ApiDocumentation.ClientSecretKey, secret));
+
+        var prodPages = await FetchAsync(production.CreateBrowser());
+        var devPages = await FetchAsync(development.CreateBrowser());
+
+        Assert.DoesNotContain(secret, prodPages, StringComparison.Ordinal);
+        Assert.Contains(secret, devPages, StringComparison.Ordinal);
+    }
+
+    // The OpenAPI document and everything Scalar serves (the page may redirect to a trailing slash or a config script).
+    private static async Task<string> FetchAsync(HttpClient client)
+    {
+        using (client)
+        {
+            var text = await client.GetStringAsync(new Uri("/openapi/v1.json", UriKind.Relative), Ct);
+            using var start = await client.GetAsync(new Uri("/scalar", UriKind.Relative), Ct);
+            var location = start.Headers.Location;
+            using var page = location is null
+                ? start
+                : await client.GetAsync(new Uri(location.IsAbsoluteUri ? location.PathAndQuery : new Uri(new Uri("https://localhost/scalar"), location).PathAndQuery, UriKind.Relative), Ct);
+            return text + await page.Content.ReadAsStringAsync(Ct);
+        }
+    }
+
     [Fact]
     public async Task DocumentatieStandaardVerborgenInProductie()
     {

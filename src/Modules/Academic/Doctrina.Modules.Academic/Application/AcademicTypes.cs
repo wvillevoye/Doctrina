@@ -72,6 +72,24 @@ internal abstract class AcademicType
     public abstract Task<Result<UpsertOutcome>> UpsertAsync(
         AcademicDbContext db, string source, IReadOnlyDictionary<string, string?> fields, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Creates a record: like <see cref="UpsertAsync"/>, but a record with the same key and source is a conflict
+    /// instead of an overwrite. Shared by the REST POST and the admin create form (house rule 12).
+    /// </summary>
+    public async Task<Result<UpsertOutcome>> CreateAsync(
+        AcademicDbContext db, string source, IReadOnlyDictionary<string, string?> fields, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(fields);
+        var key = fields.GetValueOrDefault(KeyField)?.Trim();
+        if (!string.IsNullOrEmpty(key) && await Query(db).AnyAsync(e => e.Source == source && e.ExternalId == key, cancellationToken))
+        {
+            return Error.Conflict(DuplicateExternalIdCode, $"A {EntityName} '{key}' from source '{source}' already exists.");
+        }
+
+        return await UpsertAsync(db, source, fields, cancellationToken);
+    }
+
     protected Error Invalid(FieldReader reader, string code) =>
         Error.Validation(code, $"The {EntityName} record is invalid.", reader.Errors.ToDictionary(e => e.Key, e => e.Value.ToArray()));
 }

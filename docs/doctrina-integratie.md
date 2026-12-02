@@ -203,6 +203,28 @@ curl.exe -d grant_type=client_credentials -d client_id=doctrina-sis-sync -d clie
   http://localhost:8080/realms/doctrina/protocol/openid-connect/token
 ```
 
+In Development, Scalar (`/scalar`) can fetch this token itself: click "Authorize" on the `OAuth2` scheme. It uses
+`Api:Documentation:TokenUrl` and `ClientId` from `appsettings.Development.json` and prefills the client secret from
+`Api:Documentation:ClientSecret` in `appsettings.Secrets.json` (see `appsettings.Secrets.example.json`). Outside
+Development the secret is never sent to the page.
+
+### Personal API keys (module `ApiKeys`)
+
+A user with the permission `ApiKeys.Manage` can create personal keys on `/profile/api-keys` (linked from the profile
+page). A key has a name, an expiry date (default 90 days, at most 365) and a set of permissions: at most the ones the
+user has, never `ApiKeys.*`. Doctrina shows the key once and stores only its SHA-256 hash.
+
+```powershell
+curl.exe -H "Authorization: Bearer dck_..." https://localhost:5001/api/v1/courses
+```
+
+- A key acts as its owner, with the roles the owner had when the key was created, limited to the chosen permissions.
+  If an administrator takes a role away later, the key keeps working until it expires or its owner revokes it.
+- Records written with a key get the source `Api:Sources:doctrina-api-key`, or `ApiKey` if that is not set, never `SIS`.
+- An expired, revoked or unknown key gets `401`. With the module off, every `dck_…` token gets `401`.
+- Switch the module on with `ApiKeys` in `Modules:Enabled`, and give a role the permission, e.g.
+  `"employee": [ "ApiKeys.Manage" ]` (the role `admin` has `*`).
+
 ## Als de inlogdienst onbereikbaar is
 
 Kan Doctrina de provider niet bereiken (geen verbinding, time-out of andere netwerkfout bij het ophalen van

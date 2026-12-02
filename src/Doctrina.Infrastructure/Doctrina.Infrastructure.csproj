@@ -1,4 +1,4 @@
-  <Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <!-- Technical base: authentication (OIDC/JwtBearer), module system, EF Core base (ModuleDbContext), configuration. -->
   <PropertyGroup>
     <RootNamespace>Doctrina.Infrastructure</RootNamespace>

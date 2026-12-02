@@ -18,6 +18,10 @@ public static class ApiDocumentation
     public const string EnabledKey = "Api:Documentation:Enabled";
     public const string DocumentName = "v1";
     public const string SchemeName = "Bearer";
+    public const string OAuthSchemeName = "OAuth2";
+    public const string TokenUrlKey = "Api:Documentation:TokenUrl";
+    public const string ClientIdKey = "Api:Documentation:ClientId";
+    public const string ClientSecretKey = "Api:Documentation:ClientSecret";
 
     public static bool IsEnabled(IConfiguration configuration, IHostEnvironment environment)
     {
@@ -30,7 +34,7 @@ public static class ApiDocumentation
         services.AddOpenApi(DocumentName, options =>
         {
             options.ShouldInclude = description => description.RelativePath?.StartsWith("api/v1", StringComparison.OrdinalIgnoreCase) == true;
-            options.AddDocumentTransformer((document, _, _) =>
+            options.AddDocumentTransformer((document, context, _) =>
             {
                 document.Info.Title = "Doctrina API";
                 document.Info.Version = "v1";
@@ -43,6 +47,21 @@ public static class ApiDocumentation
                     BearerFormat = "JWT",
                     Description = "Access token van de identity provider (gebruiker of client credentials) met audience doctrina-api.",
                 };
+
+                // Lets Scalar fetch (and refresh) a token itself; only when a token URL is configured.
+                if (Uri.TryCreate(context.ApplicationServices.GetService<IConfiguration>()?[TokenUrlKey], UriKind.Absolute, out var tokenUrl))
+                {
+                    document.Components.SecuritySchemes[OAuthSchemeName] = new OpenApiSecurityScheme
+                    {
+                        Type = SecuritySchemeType.OAuth2,
+                        Description = "Client credentials against the identity provider (audience doctrina-api).",
+                        Flows = new OpenApiOAuthFlows
+                        {
+                            ClientCredentials = new OpenApiOAuthFlow { TokenUrl = tokenUrl, Scopes = new Dictionary<string, string>() },
+                        },
+                    };
+                }
+
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer((operation, context, _) =>
@@ -56,6 +75,14 @@ public static class ApiDocumentation
                     {
                         [new OpenApiSecuritySchemeReference(SchemeName, context.Document)] = [],
                     });
+                    // Operations are transformed before the document is, so ask the configuration, not the document.
+                    if (Uri.TryCreate(context.ApplicationServices.GetService<IConfiguration>()?[TokenUrlKey], UriKind.Absolute, out var oauthUrl) && oauthUrl is not null)
+                    {
+                        operation.Security.Add(new OpenApiSecurityRequirement
+                        {
+                            [new OpenApiSecuritySchemeReference(OAuthSchemeName, context.Document)] = [],
+                        });
+                    }
                 }
 
                 return Task.CompletedTask;
@@ -71,7 +98,20 @@ public static class ApiDocumentation
         }
 
         endpoints.MapOpenApi().AllowAnonymous();
-        endpoints.MapScalarApiReference(options => options.WithTitle("Doctrina API")).AllowAnonymous();
+        endpoints.MapScalarApiReference(options =>
+        {
+            options.WithTitle("Doctrina API");
+
+            // Prefill the client in Development only: /scalar is anonymous, so a secret there is visible to everyone who can open it.
+            if (environment.IsDevelopment() && !string.IsNullOrEmpty(configuration[TokenUrlKey]))
+            {
+                options.AddPreferredSecuritySchemes(OAuthSchemeName).AddClientCredentialsFlow(OAuthSchemeName, flow =>
+                {
+                    flow.ClientId = configuration[ClientIdKey];
+                    flow.ClientSecret = configuration[ClientSecretKey];
+                });
+            }
+        }).AllowAnonymous();
         return endpoints;
     }
 }

@@ -8,6 +8,7 @@
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/Academic/Doctrina.Modules.Academic.Contracts/Doctrina.Modules.Academic.Contracts.csproj" />
     <Project Path="src/Modules/Academic/Doctrina.Modules.Academic/Doctrina.Modules.Academic.csproj" />
+    <Project Path="src/Modules/ApiKeys/Doctrina.Modules.ApiKeys/Doctrina.Modules.ApiKeys.csproj" />
     <Project Path="src/Modules/Content/Doctrina.Modules.Content.Contracts/Doctrina.Modules.Content.Contracts.csproj" />
     <Project Path="src/Modules/Content/Doctrina.Modules.Content/Doctrina.Modules.Content.csproj" />
     <Project Path="src/Modules/Lti/Doctrina.Modules.Lti.Contracts/Doctrina.Modules.Lti.Contracts.csproj" />
@@ -25,6 +26,7 @@
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/Doctrina.Modules.Academic.Tests/Doctrina.Modules.Academic.Tests.csproj" />
+    <Project Path="tests/Modules/Doctrina.Modules.ApiKeys.Tests/Doctrina.Modules.ApiKeys.Tests.csproj" />
     <Project Path="tests/Modules/Doctrina.Modules.Content.Tests/Doctrina.Modules.Content.Tests.csproj" />
     <Project Path="tests/Modules/Doctrina.Modules.Groups.Tests/Doctrina.Modules.Groups.Tests.csproj" />
     <Project Path="tests/Modules/Doctrina.Modules.Lti.Tests/Doctrina.Modules.Lti.Tests.csproj" />

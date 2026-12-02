@@ -1,0 +1,177 @@
+@page "/profile/api-keys"
+@rendermode InteractiveServer
+@attribute [RequirePermission(ApiKeysPermissions.Manage)]
+@using Doctrina.Core.Results
+@using Doctrina.Infrastructure.Authentication
+@using Doctrina.Modules.ApiKeys.Application
+@using Doctrina.Modules.ApiKeys.Domain
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@inject IServiceScopeFactory Scopes
+@inject TimeProvider Time
+@inject IJSRuntime Js
+
+@* Personal API keys (spec api-keys, design D6 of add-developer-api-keys). Interactive; every action runs in its own
+   scope, like a request. The new key lives only in this circuit's memory, once. *@
+<DcPageHeader Title="API keys">
+  <Description><DcLink Href="/profile">My profile</DcLink> · Personal keys for scripts and tools. A key acts as you, with at most your own permissions. Use it as <code>Authorization: Bearer dck_…</code> on <code>/api/v1</code>.</Description>
+</DcPageHeader>
+
+<div class="dc-stack">
+  <DcCard Title="New key">
+    <DcForm Model="_form" Error="_error" OnValidSubmit="CreateAsync" data-testid="key-form">
+      <DcTextField Label="Name" Required Hint="What the key is for, e.g. &quot;Grades script&quot;." @bind-Value="_form.Name" />
+      <DcTextField Label="Expires on" Required Type="date" Hint="@($"Through this date; at most {ApiKeyService.MaxDays} days from now.")" @bind-Value="_form.ExpiresOn" />
+      <fieldset class="dc-field" data-testid="key-permissions">
+        <legend class="dc-field__label">Permissions</legend>
+        @if (_available.Count == 0)
+        {
+          <p>You have no permissions that a key can get.</p>
+        }
+        @foreach (var permission in _available)
+        {
+          var current = permission;
+          <DcCheckbox Label="@current" @bind-Value="_selected[current]" />
+        }
+      </fieldset>
+      <div class="dc-form__actions">
+        <DcButton Type="submit" Variant="DcButtonVariant.Primary" Busy="_busy">Create key</DcButton>
+      </div>
+    </DcForm>
+  </DcCard>
+
+  @if (_created is not null)
+  {
+    <DcAlert Severity="DcSeverity.Warning" Title="Copy your new key now" data-testid="new-key-alert">
+      <p>This is the only time the key is shown.</p>
+      <p><code data-testid="new-key">@_created</code></p>
+      <DcButton Variant="DcButtonVariant.Secondary" OnClick="CopyAsync" data-testid="copy-key">@(_copied ? "Copied" : "Copy key")</DcButton>
+    </DcAlert>
+  }
+
+  <DcTable TItem="ApiKey" Caption="Your keys" Columns="_columns" Items="_keys" EmptyText="You have no API keys yet." data-testid="key-list" />
+</div>
+
+@code {
+    private readonly KeyForm _form = new();
+    private readonly Dictionary<string, bool> _selected = new(StringComparer.Ordinal);
+    private List<string> _available = [];
+    private IReadOnlyList<ApiKey> _keys = [];
+    private DcTableColumn<ApiKey>[] _columns = [];
+    private KeyOwner? _owner;
+    private Error? _error;
+    private string? _created;
+    private bool _busy;
+    private bool _copied;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = AuthenticationState is null ? null : (await AuthenticationState).User;
+        if (user is null)
+        {
+            return;
+        }
+
+        var permissions = user.FindAll(DoctrinaClaimTypes.Permission).Select(c => c.Value).Distinct().Order(StringComparer.Ordinal).ToList();
+        _owner = new KeyOwner(
+            user.FindFirst(DoctrinaClaimTypes.Subject)?.Value ?? string.Empty,
+            user.Identity?.Name,
+            user.FindFirst(DoctrinaClaimTypes.PersonId)?.Value,
+            [.. user.FindAll(DoctrinaClaimTypes.Roles).Select(c => c.Value)],
+            permissions);
+        _available = [.. permissions.Where(p => !p.StartsWith(ApiKeysPermissions.Prefix, StringComparison.Ordinal))];
+        foreach (var permission in _available)
+        {
+            _selected[permission] = true;
+        }
+
+        _form.ExpiresOn = DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime).AddDays(ApiKeyService.DefaultDays).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        _columns =
+        [
+            new("Name", k => k.Name),
+            new("Key", Template: k => @<code>@k.TokenPrefix…</code>),
+            new("Permissions", k => string.Join(", ", k.Permissions)),
+            new("Expires", k => k.ExpiresOn.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+            new("Last used", k => k.LastUsedOn?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "–"),
+            new("Status", Template: k => @<DcBadge Variant="@StatusVariant(k)">@Status(k)</DcBadge>),
+            new("", Template: k => @<DcButton Variant="DcButtonVariant.Ghost" Icon="trash-2" Label="@($"Revoke {k.Name}")" OnClick="() => RevokeAsync(k.Id)" Disabled="@(k.DateRevoked is not null)" />),
+        ];
+        await ReloadAsync();
+    }
+
+    private string Status(ApiKey key) =>
+        key.DateRevoked is not null ? "Revoked" : key.ExpiresOn <= Time.GetUtcNow().UtcDateTime ? "Expired" : "Active";
+
+    private DcBadgeVariant StatusVariant(ApiKey key) => Status(key) == "Active" ? DcBadgeVariant.Success : DcBadgeVariant.Neutral;
+
+    private async Task ReloadAsync()
+    {
+        using var scope = Scopes.CreateScope();
+        _keys = await scope.ServiceProvider.GetRequiredService<ApiKeyService>().ListAsync(_owner!.Subject, CancellationToken.None);
+    }
+
+    private async Task CreateAsync()
+    {
+        _error = null;
+        _created = null;
+        _copied = false;
+        _busy = true;
+        try
+        {
+            if (!DateOnly.TryParseExact(_form.ExpiresOn, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var expires))
+            {
+                _error = Error.Validation(ApiKeyService.InvalidCode, "The API key is invalid.", new Dictionary<string, string[]> { ["expiresOn"] = ["Enter a valid date."] });
+                return;
+            }
+
+            using var scope = Scopes.CreateScope();
+            var result = await scope.ServiceProvider.GetRequiredService<ApiKeyService>()
+                .CreateAsync(_owner!, _form.Name, expires, [.. _selected.Where(p => p.Value).Select(p => p.Key)], CancellationToken.None);
+            if (result.IsFailure)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            _created = result.Value!.Key;
+            _form.Name = null;
+            await ReloadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", _created);
+            _copied = true;
+        }
+        catch (JSException)
+        {
+            // The clipboard needs a secure context and a user gesture; the key stays selectable in the alert.
+        }
+    }
+
+    private async Task RevokeAsync(Guid id)
+    {
+        _error = null;
+        using var scope = Scopes.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ApiKeyService>().RevokeAsync(_owner!.Subject, id, CancellationToken.None);
+        _error = result.Error;
+        await ReloadAsync();
+    }
+
+    private sealed class KeyForm
+    {
+        public string? Name { get; set; }
+
+        public string? ExpiresOn { get; set; }
+    }
+}

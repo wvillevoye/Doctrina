@@ -41,7 +41,13 @@ public static class AuthenticationServiceCollectionExtensions
             })
             .AddCookie()
             .AddOpenIdConnect()
-            .AddJwtBearer();
+            .AddJwtBearer()
+            .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(DoctrinaPolicies.ApiKeyScheme, null)
+            .AddPolicyScheme(DoctrinaPolicies.ApiTokenScheme, null, options =>
+                options.ForwardDefaultSelector = context =>
+                    ApiKeyAuthenticationHandler.KeyFrom(context.Request.Headers.Authorization) is null
+                        ? JwtBearerDefaults.AuthenticationScheme
+                        : DoctrinaPolicies.ApiKeyScheme);
 
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
             .Configure<IOptions<OidcSettings>>((options, oidc) =>
@@ -135,7 +141,7 @@ public static class AuthenticationServiceCollectionExtensions
 
         services.AddAuthorizationBuilder()
             .AddPolicy(DoctrinaPolicies.ApiCaller, policy => policy
-                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+                .AddAuthenticationSchemes(DoctrinaPolicies.ApiTokenScheme)
                 .RequireAuthenticatedUser());
 
         return services;
